@@ -1,0 +1,93 @@
+CREATE DATABASE IF NOT EXISTS customer_sales_db;
+USE customer_sales_db;
+
+CREATE TABLE customers (
+    CustomerID VARCHAR(10) PRIMARY KEY,
+    CustomerName VARCHAR(100),
+    Segment VARCHAR(50),
+    City VARCHAR(50),
+    Region VARCHAR(50),
+    Email VARCHAR(100)
+);
+
+CREATE TABLE products (
+    ProductID VARCHAR(10) PRIMARY KEY,
+    ProductName VARCHAR(100),
+    Category VARCHAR(50),
+    SubCategory VARCHAR(50),
+    CostPrice DECIMAL(10, 2),
+    ListPrice DECIMAL(10, 2)
+);
+
+CREATE TABLE orders (
+    OrderLineID VARCHAR(10) PRIMARY KEY,
+    OrderID VARCHAR(10),
+    OrderDate DATE,
+    CustomerID VARCHAR(10),
+    ProductID VARCHAR(10),
+    Quantity INT,
+    UnitPrice DECIMAL(10, 2),
+    Discount DECIMAL(5, 2), 
+    PaymentMethod VARCHAR(50),
+    SalesChannel VARCHAR(50),
+    CONSTRAINT fk_orders_customer FOREIGN KEY (CustomerID) REFERENCES customers(CustomerID),
+    CONSTRAINT fk_orders_product FOREIGN KEY (ProductID) REFERENCES products(ProductID)
+);
+
+CREATE TABLE targets (
+    Month DATE,
+    Region VARCHAR(50),
+    SalesTarget DECIMAL(15, 2),
+    PRIMARY KEY (Month, Region)
+);
+
+-- 1. Gross Revenue & Net Revenue
+SELECT
+    ROUND(SUM(Quantity * UnitPrice), 2) AS gross_revenue,
+    ROUND(SUM(Quantity * UnitPrice * (1 - COALESCE(Discount, 0))), 2) AS net_revenue
+FROM orders;
+
+-- 2. Customer Purchase Behavior
+SELECT
+    CustomerID,
+    COUNT(DISTINCT OrderID) AS total_orders,
+    SUM(Quantity) AS total_units,
+    ROUND(SUM(Quantity * UnitPrice * (1 - COALESCE(Discount, 0))), 2) AS net_spend
+FROM orders
+GROUP BY CustomerID
+ORDER BY net_spend DESC;
+
+-- 3. Inventory & Stock Performance
+SELECT
+    p.ProductID,
+    p.ProductName,
+    p.Category,
+    p.ListPrice,
+    p.CostPrice,
+    ROUND(p.ListPrice - p.CostPrice, 2) AS unit_margin,
+    ROUND(((p.ListPrice - p.CostPrice) / NULLIF(p.ListPrice, 0)) * 100, 1) AS margin_percentage,
+    COUNT(DISTINCT o.OrderID) AS times_ordered,
+    COALESCE(SUM(o.Quantity), 0) AS total_units_sold
+FROM products p
+LEFT JOIN orders o ON p.ProductID = o.ProductID
+GROUP BY p.ProductID, p.ProductName, p.Category, p.ListPrice, p.CostPrice
+ORDER BY margin_percentage DESC;
+
+-- 4. Monthly Revenue Trend
+SELECT
+    DATE_FORMAT(OrderDate, '%Y-%m') AS order_month,
+    ROUND(SUM(Quantity * UnitPrice * (1 - COALESCE(Discount, 0))), 2) AS net_revenue
+FROM orders
+GROUP BY DATE_FORMAT(OrderDate, '%Y-%m')
+ORDER BY order_month;
+
+-- 5. Revenue by Sales Channel & Payment Method (replaces HOUR() on DATE)
+SELECT
+    SalesChannel,
+    PaymentMethod,
+    COUNT(DISTINCT OrderID) AS total_orders,
+    ROUND(SUM(Quantity * UnitPrice * (1 - COALESCE(Discount, 0))), 2) AS net_revenue
+FROM orders
+GROUP BY SalesChannel, PaymentMethod
+ORDER BY net_revenue DESC;
+
